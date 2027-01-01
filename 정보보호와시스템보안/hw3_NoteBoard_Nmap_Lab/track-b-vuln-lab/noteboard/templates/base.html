@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>NoteBoard</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="{{ url_for('home') }}">📝 NoteBoard</a>
+    <nav>
+      <a href="{{ url_for('search') }}">검색</a>
+      {% if me %}
+        <a href="{{ url_for('profile') }}">{{ me['username'] }}</a>
+        <a href="{{ url_for('admin') }}">admin</a>
+        <a href="{{ url_for('logout') }}">로그아웃</a>
+      {% else %}
+        <a href="{{ url_for('login') }}">로그인</a>
+        <a href="{{ url_for('register') }}">가입</a>
+      {% endif %}
+    </nav>
+  </header>
+  <div class="banner">⚠️ 교육용 취약 앱 — 로컬(127.0.0.1) 전용. 공개망 배포 금지.</div>
+  <main>
+    {% block content %}{% endblock %}
+  </main>
+  <footer>NoteBoard · 정보보호와 시스템보안 · 웹서버 보안 실습</footer>
+</body>
+</html>

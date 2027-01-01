@@ -1,0 +1,7 @@
+name: tls13-lab
+channels:
+  - conda-forge
+dependencies:
+  - python=3.13
+  - openssl=3.5.*
+  - cryptography>=45

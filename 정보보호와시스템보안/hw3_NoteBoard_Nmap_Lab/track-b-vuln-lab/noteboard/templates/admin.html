@@ -1,0 +1,23 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>관리자 콘솔</h1>
+  <p class="err">⚠️ 이 페이지는 role=admin 만 봐야 하지만, 지금은 접근 제어가 없습니다. (VULN-4)</p>
+
+  <h3>사용자</h3>
+  <table>
+    <tr><th>id</th><th>username</th><th>role</th><th>email</th></tr>
+    {% for u in users %}
+      <tr><td>{{ u['id'] }}</td><td>{{ u['username'] }}</td>
+          <td>{{ u['role'] }}</td><td>{{ u['email'] }}</td></tr>
+    {% endfor %}
+  </table>
+
+  <h3>전체 메모</h3>
+  <table>
+    <tr><th>id</th><th>owner</th><th>title</th><th>secret</th></tr>
+    {% for n in notes %}
+      <tr><td>{{ n['id'] }}</td><td>{{ n['owner_id'] }}</td>
+          <td>{{ n['title'] }}</td><td>{{ n['secret'] }}</td></tr>
+    {% endfor %}
+  </table>
+{% endblock %}

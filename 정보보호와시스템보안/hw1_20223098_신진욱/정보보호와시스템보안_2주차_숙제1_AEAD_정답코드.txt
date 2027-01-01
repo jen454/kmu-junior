@@ -1,0 +1,513 @@
+# 정보보호와시스템보안 숙제 1 정답 코드
+# Google Colab 코드 셀에 전체를 붙여넣어 실행한다.
+# MODE를 "enc" 또는 "dec"로 변경한다.
+
+import subprocess
+import sys
+
+try:
+    import cryptography
+except ImportError:
+    subprocess.check_call([sys.executable, "-m", "pip", "install", "cryptography"])
+
+from collections import Counter
+from math import log2
+from pathlib import Path
+from secrets import token_bytes
+
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM, ChaCha20Poly1305
+
+
+# -----------------------------------------------------------------------------
+# 1. 실행 설정
+# -----------------------------------------------------------------------------
+
+MODE = "enc"  # "enc" 또는 "dec"
+
+# 수업용 AES-128 key: 16 bytes = 32 hex digits
+AES_KEY_HEX = "00112233445566778899aabbccddeeff"
+
+# 수업용 ChaCha20 key: 32 bytes = 64 hex digits
+CHACHA20_KEY_HEX = (
+    "000102030405060708090a0b0c0d0e0f"
+    "101112131415161718191a1b1c1d1e1f"
+)
+
+# 실제 서비스에서는 key를 소스 코드에 하드코딩하면 안 된다.
+RUN_SELF_TESTS = True
+
+
+# -----------------------------------------------------------------------------
+# 2. 파일 형식과 상수
+# -----------------------------------------------------------------------------
+
+# F = magic || version || A_LEN || A || N || C || T
+#
+# magic   : b"AEAD"
+# version : 1 byte
+# A_LEN   : 2-byte big-endian AAD length
+# A       : Additional Authenticated Data (AAD)
+# N       : 12-byte nonce
+# C || T  : ciphertext || 16-byte authentication tag
+
+MAGIC = b"AEAD"
+FORMAT_VERSION = 1
+AAD_LEN_BYTES = 2
+NONCE_LEN = 12
+TAG_LEN = 16
+
+AES_MODE = "AES-GCM"
+CHACHA_MODE = "ChaCha20-Poly1305"
+
+
+class FileFormatError(ValueError):
+    """지원하지 않거나 손상된 암호 파일 형식."""
+
+
+def parse_hex_key(hex_text, expected_bytes, label):
+    try:
+        key = bytes.fromhex(hex_text)
+    except ValueError as exc:
+        raise ValueError(f"{label} key는 올바른 16진수여야 합니다.") from exc
+
+    if len(key) != expected_bytes:
+        raise ValueError(f"{label} key는 {expected_bytes} bytes여야 합니다.")
+    return key
+
+
+AES_KEY = parse_hex_key(AES_KEY_HEX, 16, AES_MODE)
+CHACHA20_KEY = parse_hex_key(CHACHA20_KEY_HEX, 32, CHACHA_MODE)
+
+KEYS = {
+    AES_MODE: AES_KEY,
+    CHACHA_MODE: CHACHA20_KEY,
+}
+
+
+# -----------------------------------------------------------------------------
+# 3. Shannon entropy
+# -----------------------------------------------------------------------------
+
+def shannon_entropy(data):
+    """Byte 확률분포로부터 Shannon entropy [bit/byte]를 계산한다."""
+    if not data:
+        return 0.0
+
+    n = len(data)
+    return -sum(
+        (count / n) * log2(count / n)
+        for count in Counter(data).values()
+    )
+
+
+def print_entropy(label, data):
+    value = shannon_entropy(data)
+    print(f"{label}: {value:.6f} bit/byte ({len(data):,} bytes)")
+    return value
+
+
+# -----------------------------------------------------------------------------
+# 4. Additional Authenticated Data (AAD)
+# -----------------------------------------------------------------------------
+
+def build_aad(mode):
+    if mode not in KEYS:
+        raise ValueError(f"지원하지 않는 mode: {mode}")
+
+    # AAD는 암호화하지 않지만 authentication tag로 변조를 검출한다.
+    return (
+        f"mode={mode};version={FORMAT_VERSION};course=security"
+        .encode("ascii")
+    )
+
+
+def parse_aad(aad):
+    try:
+        text = aad.decode("ascii")
+        fields = {}
+
+        for item in text.split(";"):
+            name, value = item.split("=", 1)
+            if name in fields:
+                raise ValueError("duplicate field")
+            fields[name] = value
+
+    except (UnicodeDecodeError, ValueError) as exc:
+        raise FileFormatError("AAD 형식이 올바르지 않습니다.") from exc
+
+    if fields.get("version") != str(FORMAT_VERSION):
+        raise FileFormatError("지원하지 않는 AAD version입니다.")
+
+    mode = fields.get("mode")
+    if mode not in KEYS:
+        raise FileFormatError(f"지원하지 않는 AAD mode: {mode}")
+
+    return mode, fields
+
+
+# -----------------------------------------------------------------------------
+# 5. AEAD 알고리즘 선택
+# -----------------------------------------------------------------------------
+
+def make_aead(mode, key):
+    if mode == AES_MODE:
+        if len(key) not in (16, 24, 32):
+            raise ValueError(
+                "AES-GCM key는 16, 24, 32 bytes 중 하나여야 합니다."
+            )
+        return AESGCM(key)
+
+    if mode == CHACHA_MODE:
+        if len(key) != 32:
+            raise ValueError(
+                "ChaCha20-Poly1305 key는 32 bytes여야 합니다."
+            )
+        return ChaCha20Poly1305(key)
+
+    raise ValueError(f"지원하지 않는 mode: {mode}")
+
+
+# -----------------------------------------------------------------------------
+# 6. 암호 파일 생성과 파싱
+# -----------------------------------------------------------------------------
+
+def pack_container(aad, nonce, ciphertext_and_tag):
+    if len(aad) > 0xFFFF:
+        raise ValueError("AAD가 65,535 bytes보다 큽니다.")
+
+    if len(nonce) != NONCE_LEN:
+        raise ValueError(f"nonce는 {NONCE_LEN} bytes여야 합니다.")
+
+    if len(ciphertext_and_tag) < TAG_LEN:
+        raise ValueError("ciphertext와 tag가 너무 짧습니다.")
+
+    return (
+        MAGIC
+        + bytes([FORMAT_VERSION])
+        + len(aad).to_bytes(AAD_LEN_BYTES, "big")
+        + aad
+        + nonce
+        + ciphertext_and_tag
+    )
+
+
+def unpack_container(blob):
+    fixed_prefix = len(MAGIC) + 1 + AAD_LEN_BYTES
+    minimum_size = fixed_prefix + NONCE_LEN + TAG_LEN
+
+    if len(blob) < minimum_size:
+        raise FileFormatError("암호 파일이 너무 짧습니다.")
+
+    if blob[:len(MAGIC)] != MAGIC:
+        raise FileFormatError("magic bytes가 일치하지 않습니다.")
+
+    version_offset = len(MAGIC)
+    file_version = blob[version_offset]
+    if file_version != FORMAT_VERSION:
+        raise FileFormatError(
+            f"지원하지 않는 file version: {file_version}"
+        )
+
+    length_offset = version_offset + 1
+    aad_len = int.from_bytes(
+        blob[length_offset:length_offset + AAD_LEN_BYTES],
+        "big",
+    )
+
+    aad_start = length_offset + AAD_LEN_BYTES
+    aad_end = aad_start + aad_len
+    nonce_end = aad_end + NONCE_LEN
+
+    if nonce_end + TAG_LEN > len(blob):
+        raise FileFormatError(
+            "AAD 길이 또는 payload 길이가 올바르지 않습니다."
+        )
+
+    return {
+        "aad": blob[aad_start:aad_end],
+        "nonce": blob[aad_end:nonce_end],
+        "ciphertext_and_tag": blob[nonce_end:],
+    }
+
+
+def build_container_without_aad_for_entropy(parts):
+    """AAD가 없는 경우와 엔트로피를 비교하기 위한 byte sequence를 만든다.
+
+    원래 nonce와 C || T는 유지하고 AAD만 빈 값으로 바꾼다.
+    따라서 A_LEN은 0x0000이 된다. 원래 tag는 원래 AAD를 인증하므로,
+    이 결과는 엔트로피 비교용일 뿐 복호화 입력으로 사용하면 안 된다.
+    """
+    return pack_container(
+        b"",
+        parts["nonce"],
+        parts["ciphertext_and_tag"],
+    )
+
+
+# -----------------------------------------------------------------------------
+# 7. 암호화와 복호화
+# -----------------------------------------------------------------------------
+
+def encrypt_container(plaintext, mode, key):
+    aad = build_aad(mode)
+
+    # 같은 key에서 nonce를 재사용하지 않도록 매번 새로 생성한다.
+    nonce = token_bytes(NONCE_LEN)
+
+    # encrypt()의 반환값은 C || T이다.
+    # 마지막 16 bytes가 authentication tag T이다.
+    ciphertext_and_tag = make_aead(mode, key).encrypt(
+        nonce,
+        plaintext,
+        aad,
+    )
+
+    return pack_container(aad, nonce, ciphertext_and_tag)
+
+
+def decrypt_container(blob, keys=KEYS):
+    parts = unpack_container(blob)
+
+    # 파일 앞에 저장된 AAD에서 암호 모드를 읽는다.
+    mode, _ = parse_aad(parts["aad"])
+
+    if mode not in keys:
+        raise ValueError(f"{mode}의 복호 key가 없습니다.")
+
+    # key, nonce, AAD, ciphertext, tag 중 하나라도 다르면 InvalidTag 발생.
+    plaintext = make_aead(mode, keys[mode]).decrypt(
+        parts["nonce"],
+        parts["ciphertext_and_tag"],
+        parts["aad"],
+    )
+
+    return plaintext, mode, parts
+
+
+# -----------------------------------------------------------------------------
+# 8. 자동 검증
+# -----------------------------------------------------------------------------
+
+def expect_invalid_tag(label, blob, keys=KEYS):
+    try:
+        decrypt_container(blob, keys)
+    except InvalidTag:
+        print(f"[PASS] {label}: InvalidTag")
+        return
+
+    raise AssertionError(
+        f"[FAIL] {label}: 변조된 파일이 인증을 통과했습니다."
+    )
+
+
+def run_self_tests():
+    sample = (
+        b"Information Security and System Security\n" * 8
+        + bytes(range(64))
+    )
+
+    # 두 알고리즘의 정상 왕복과 nonce 비재사용 검사.
+    for mode, key in KEYS.items():
+        blob1 = encrypt_container(sample, mode, key)
+        blob2 = encrypt_container(sample, mode, key)
+
+        recovered, recovered_mode, parts1 = decrypt_container(blob1)
+        parts2 = unpack_container(blob2)
+
+        assert recovered == sample
+        assert recovered_mode == mode
+        assert parts1["nonce"] != parts2["nonce"]
+
+        print(f"[PASS] {mode}: round trip, N1 != N2")
+
+    original = encrypt_container(
+        sample,
+        AES_MODE,
+        KEYS[AES_MODE],
+    )
+    parts = unpack_container(original)
+
+    # AAD의 course 값만 1 bit 변경한다.
+    # mode는 유지되므로 AES-GCM tag 검증 단계에서 실패한다.
+    bad_aad = bytearray(parts["aad"])
+    course_pos = bad_aad.find(b"security")
+    assert course_pos >= 0
+    bad_aad[course_pos] ^= 0x01
+
+    expect_invalid_tag(
+        "AAD 1 bit 변조",
+        pack_container(
+            bytes(bad_aad),
+            parts["nonce"],
+            parts["ciphertext_and_tag"],
+        ),
+    )
+
+    # Ciphertext 1 bit 변경.
+    bad_ciphertext = bytearray(parts["ciphertext_and_tag"])
+    bad_ciphertext[0] ^= 0x01
+
+    expect_invalid_tag(
+        "ciphertext 1 bit 변조",
+        pack_container(
+            parts["aad"],
+            parts["nonce"],
+            bytes(bad_ciphertext),
+        ),
+    )
+
+    # Authentication tag 1 bit 변경.
+    bad_tag = bytearray(parts["ciphertext_and_tag"])
+    bad_tag[-1] ^= 0x01
+
+    expect_invalid_tag(
+        "tag 1 bit 변조",
+        pack_container(
+            parts["aad"],
+            parts["nonce"],
+            bytes(bad_tag),
+        ),
+    )
+
+    # Nonce 1 bit 변경.
+    bad_nonce = bytearray(parts["nonce"])
+    bad_nonce[0] ^= 0x01
+
+    expect_invalid_tag(
+        "nonce 1 bit 변조",
+        pack_container(
+            parts["aad"],
+            bytes(bad_nonce),
+            parts["ciphertext_and_tag"],
+        ),
+    )
+
+    # 잘못된 AES key 사용.
+    wrong_keys = dict(KEYS)
+    wrong_keys[AES_MODE] = token_bytes(16)
+    expect_invalid_tag("wrong key", original, wrong_keys)
+
+    print("모든 자동 검증을 통과했습니다.")
+
+
+# -----------------------------------------------------------------------------
+# 9. Google Colab 파일 입출력
+# -----------------------------------------------------------------------------
+
+def download_bytes(filename, data, colab_files):
+    Path(filename).write_bytes(data)
+    print(f"저장 완료: {filename}")
+    colab_files.download(filename)
+
+
+def run_colab():
+    from google.colab import files
+
+    if RUN_SELF_TESTS:
+        run_self_tests()
+
+    print(f"\n실행 mode: {MODE}")
+    print("파일 하나를 선택하세요.")
+
+    uploaded = files.upload()  # PC -> Colab
+    if len(uploaded) != 1:
+        raise ValueError("파일을 하나만 업로드하세요.")
+
+    src_name, src_data = next(iter(uploaded.items()))
+    src_data = bytes(src_data)
+
+    if MODE == "enc":
+        print_entropy("[입력] 평문 파일 H(P)", src_data)
+
+        outputs = [
+            (
+                AES_MODE,
+                KEYS[AES_MODE],
+                src_name + ".aesgcm.aead",
+            ),
+            (
+                CHACHA_MODE,
+                KEYS[CHACHA_MODE],
+                src_name + ".chacha20.aead",
+            ),
+        ]
+
+        for algorithm, key, dst_name in outputs:
+            encrypted_file = encrypt_container(
+                src_data,
+                algorithm,
+                key,
+            )
+            parts = unpack_container(encrypted_file)
+
+            print(f"\n[{algorithm}]")
+            print("AAD  :", parts["aad"].decode("ascii"))
+            print("nonce:", parts["nonce"].hex())
+
+            print_entropy(
+                "암호 파일 엔트로피 - AAD 포함 H(F_with_AAD)",
+                encrypted_file,
+            )
+
+            file_without_aad = build_container_without_aad_for_entropy(parts)
+            print_entropy(
+                "암호 파일 엔트로피 - AAD 미포함 H(F_without_AAD)",
+                file_without_aad,
+            )
+            print("※ AAD 미포함 값은 엔트로피 비교용이며 복호화용 파일이 아닙니다.")
+
+            download_bytes(dst_name, encrypted_file, files)
+
+    elif MODE == "dec":
+        print_entropy(
+            "[입력] 암호 파일 엔트로피 - AAD 포함 H(F_with_AAD)",
+            src_data,
+        )
+
+        try:
+            parts_for_entropy = unpack_container(src_data)
+            file_without_aad = build_container_without_aad_for_entropy(
+                parts_for_entropy
+            )
+            print_entropy(
+                "[입력] 암호 파일 엔트로피 - AAD 미포함 H(F_without_AAD)",
+                file_without_aad,
+            )
+            print("※ AAD 미포함 값은 엔트로피 비교용이며 복호화용 파일이 아닙니다.")
+
+            plaintext, algorithm, parts = decrypt_container(src_data)
+
+        except FileFormatError as exc:
+            print("[복호 실패] 파일 형식 오류:", exc)
+            raise
+
+        except InvalidTag:
+            print("[복호 실패] authentication tag 검증 실패")
+            print("key, nonce, AAD, ciphertext 또는 tag가 다릅니다.")
+            print("평문 파일을 생성하지 않습니다.")
+            raise
+
+        # decrypt()가 성공한 뒤에만 평문 파일을 생성한다.
+        print("감지한 mode:", algorithm)
+        print("AAD        :", parts["aad"].decode("ascii"))
+        print("nonce      :", parts["nonce"].hex())
+        print_entropy("[출력] 평문 파일 H(P)", plaintext)
+
+        base_name = Path(src_name).name
+        for suffix in (".aesgcm.aead", ".chacha20.aead"):
+            if base_name.endswith(suffix):
+                base_name = base_name[:-len(suffix)]
+                break
+
+        download_bytes(
+            "decrypted_" + base_name,
+            plaintext,
+            files,
+        )
+
+    else:
+        raise ValueError('MODE는 "enc" 또는 "dec"여야 합니다.')
+
+
+run_colab()

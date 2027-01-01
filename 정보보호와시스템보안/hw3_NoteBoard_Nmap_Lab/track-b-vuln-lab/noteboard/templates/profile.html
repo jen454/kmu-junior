@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card narrow">
+    <h1>프로필</h1>
+    <p>아이디: <b>{{ me['username'] }}</b> · 권한: {{ me['role'] }}</p>
+    {# [VULN-5] CSRF — 이메일 변경 폼에 CSRF 토큰이 없다.
+       4차시 수정: hidden 토큰 추가 + 서버에서 검증. #}
+    <form method="post">
+      <label>이메일</label>
+      <input name="email" value="{{ me['email'] or '' }}">
+      <button type="submit">저장</button>
+    </form>
+  </div>
+{% endblock %}

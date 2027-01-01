@@ -1,0 +1,28 @@
+20223098 신진욱
+Homework 1 - Authenticated Encryption with Associated Data (AEAD)
+AES-GCM과 ChaCha20-Poly1305로 같은 평문을 암호화하고 복호화한다.
+평문은 반복되는 패턴이 많아서 엔트로피가 낮고, 암호문은 8 bit/byte에 가깝다.
+Homework 1 - Authenticated Encryption with Associated Data (AEAD)
+AES-GCM과 ChaCha20-Poly1305로 같은 평문을 암호화하고 복호화한다.
+평문은 반복되는 패턴이 많아서 엔트로피가 낮고, 암호문은 8 bit/byte에 가깝다.
+Homework 1 - Authenticated Encryption with Associated Data (AEAD)
+AES-GCM과 ChaCha20-Poly1305로 같은 평문을 암호화하고 복호화한다.
+평문은 반복되는 패턴이 많아서 엔트로피가 낮고, 암호문은 8 bit/byte에 가깝다.
+Homework 1 - Authenticated Encryption with Associated Data (AEAD)
+AES-GCM과 ChaCha20-Poly1305로 같은 평문을 암호화하고 복호화한다.
+평문은 반복되는 패턴이 많아서 엔트로피가 낮고, 암호문은 8 bit/byte에 가깝다.
+Homework 1 - Authenticated Encryption with Associated Data (AEAD)
+AES-GCM과 ChaCha20-Poly1305로 같은 평문을 암호화하고 복호화한다.
+평문은 반복되는 패턴이 많아서 엔트로피가 낮고, 암호문은 8 bit/byte에 가깝다.
+Homework 1 - Authenticated Encryption with Associated Data (AEAD)
+AES-GCM과 ChaCha20-Poly1305로 같은 평문을 암호화하고 복호화한다.
+평문은 반복되는 패턴이 많아서 엔트로피가 낮고, 암호문은 8 bit/byte에 가깝다.
+Homework 1 - Authenticated Encryption with Associated Data (AEAD)
+AES-GCM과 ChaCha20-Poly1305로 같은 평문을 암호화하고 복호화한다.
+평문은 반복되는 패턴이 많아서 엔트로피가 낮고, 암호문은 8 bit/byte에 가깝다.
+Homework 1 - Authenticated Encryption with Associated Data (AEAD)
+AES-GCM과 ChaCha20-Poly1305로 같은 평문을 암호화하고 복호화한다.
+평문은 반복되는 패턴이 많아서 엔트로피가 낮고, 암호문은 8 bit/byte에 가깝다.
+Homework 1 - Authenticated Encryption with Associated Data (AEAD)
+AES-GCM과 ChaCha20-Poly1305로 같은 평문을 암호화하고 복호화한다.
+평문은 반복되는 패턴이 많아서 엔트로피가 낮고, 암호문은 8 bit/byte에 가깝다.

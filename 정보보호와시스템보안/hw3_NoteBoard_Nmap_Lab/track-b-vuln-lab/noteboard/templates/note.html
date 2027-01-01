@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block content %}
+  <article class="card">
+    <h1>#{{ note['id'] }} · {{ note['title'] }}</h1>
+    {% if note['secret'] %}<span class="tag">비공개</span>{% endif %}
+    <hr>
+    {# [VULN-2] Stored XSS — 본문을 |safe 로 그대로 렌더링한다.
+       4차시 수정: |safe 를 제거해 Jinja2 자동 이스케이프가 동작하게 한다. #}
+    <div class="note-body">{{ note['body'] | safe }}</div>
+    <p class="muted">작성: {{ note['created'] }} · owner_id={{ note['owner_id'] }}</p>
+    <a href="{{ url_for('home') }}">← 목록</a>
+  </article>
+{% endblock %}

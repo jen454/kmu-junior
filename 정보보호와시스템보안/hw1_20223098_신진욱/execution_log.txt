@@ -1,0 +1,59 @@
+============================================================
+[enc] 평문: test.txt (2295 bytes)
+      H(P) = 5.7456 bit/byte
+[enc] aesgcm   → test.txt.aesgcm.aead (2351 bytes)
+      AAD    = mode=aesgcm;version=1
+      nonce  = c77a689efc5bd74756fce164
+      tag    = 6d5abc81b8833e3e2cff330186ea5721
+      H(F)   = 7.9199 bit/byte
+      H(C‖T) = 7.9194 bit/byte
+[enc] chacha20 → test.txt.chacha20.aead (2353 bytes)
+      AAD    = mode=chacha20;version=1
+      nonce  = dfca3e222a7b4ea8f1760bd7
+      tag    = 7cc87169120a2fd6a64652f383c4b3c7
+      H(F)   = 7.9192 bit/byte
+      H(C‖T) = 7.9172 bit/byte
+============================================================
+[dec] 암호 파일: test.txt.aesgcm (1).aead (2351 bytes)
+      H(F) = 7.9199 bit/byte
+      AAD = mode=aesgcm;version=1  → 알고리즘: AESGCM
+      nonce = c77a689efc5bd74756fce164
+      복호 성공 → decrypted_test.txt (2295 bytes)
+      H(P) = 5.7456 bit/byte
+============================================================
+[TEST] aesgcm  (test.txt.aesgcm.aead)
+  aesgcm_1_roundtrip           → 원본==복호: True  [PASS]
+     AAD: mode=aesgcm;version=1 → mode=Aesgcm;version=1
+  aesgcm_2a_AAD_mode           → InvalidTag 평문파일=False [PASS]
+     AAD: mode=aesgcm;version=1 → mode=aesgcm;version=0
+  aesgcm_2b_AAD_version        → InvalidTag 평문파일=False [PASS]
+  aesgcm_3a_ciphertext         → InvalidTag 평문파일=False [PASS]
+  aesgcm_3b_tag                → InvalidTag 평문파일=False [PASS]
+  aesgcm_4a_wrong_key          → InvalidTag 평문파일=False [PASS]
+     nonce: c77a689efc5bd74756fce164 → c67a689efc5bd74756fce164
+  aesgcm_4b_nonce              → InvalidTag 평문파일=False [PASS]
+  aesgcm_4c_N1!=N2             → N1=0ab752f403ca4ff205c8c808 N2=2ef3575b7a93cbddcae71e90 [PASS]
+============================================================
+[TEST] chacha20  (test.txt.chacha20.aead)
+  chacha20_1_roundtrip         → 원본==복호: True  [PASS]
+     AAD: mode=chacha20;version=1 → mode=Chacha20;version=1
+  chacha20_2a_AAD_mode         → InvalidTag 평문파일=False [PASS]
+     AAD: mode=chacha20;version=1 → mode=chacha20;version=0
+  chacha20_2b_AAD_version      → InvalidTag 평문파일=False [PASS]
+  chacha20_3a_ciphertext       → InvalidTag 평문파일=False [PASS]
+  chacha20_3b_tag              → InvalidTag 평문파일=False [PASS]
+  chacha20_4a_wrong_key        → InvalidTag 평문파일=False [PASS]
+     nonce: dfca3e222a7b4ea8f1760bd7 → deca3e222a7b4ea8f1760bd7
+  chacha20_4b_nonce            → InvalidTag 평문파일=False [PASS]
+  chacha20_4c_N1!=N2           → N1=f5751301319ef7b7c53fc1a0 N2=539b05cf8decd65f0ae00e86 [PASS]
+============================================================
+제출 파일 nonce: aesgcm=c77a689efc5bd74756fce164  chacha20=dfca3e222a7b4ea8f1760bd7  서로 다름=True
+============================================================
+[TEST] 예외 처리 (형식 오류 → ValueError, 평문 파일 없음)
+  bad_magic                    → ValueError: 지원하지 않는 파일 형식입니다. (magic)  [PASS]
+  bad_version                  → ValueError: 지원하지 않는 형식 버전입니다.  [PASS]
+  truncated                    → ValueError: 파일이 너무 짧습니다.  [PASS]
+  unknown_mode                 → ValueError: 알 수 없는 mode: 'xyz'  [PASS]
+  wrong_key_len                → ValueError: aesgcm key는 16 bytes여야 합니다. (입력: 8 bytes)  [PASS]
+============================================================
+결과: 22/22 PASS

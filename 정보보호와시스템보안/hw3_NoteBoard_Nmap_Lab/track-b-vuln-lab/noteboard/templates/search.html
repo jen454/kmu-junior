@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block content %}
+  <h1>메모 검색</h1>
+  <form class="card" method="get" action="{{ url_for('search') }}">
+    <input name="q" value="{{ q }}" placeholder="제목 검색">
+    <button type="submit">검색</button>
+  </form>
+
+  {% if q %}
+    {# [VULN-3] Reflected XSS — 검색어 q 를 |safe 로 그대로 출력한다.
+       4차시 수정: |safe 제거. #}
+    <p>“<span class="echo">{{ q | safe }}</span>” 검색 결과: {{ rows|length }}건</p>
+  {% endif %}
+
+  {% if error %}
+    {# [VULN-8] DB 오류 메시지를 그대로 노출 → SQLi 공격자에게 힌트가 된다 #}
+    <pre class="err">DB 오류: {{ error }}</pre>
+  {% endif %}
+
+  <ul class="notes">
+    {% for n in rows %}
+      <li><a href="{{ url_for('note_view', note_id=n['id']) }}">
+        #{{ n['id'] }} · {{ n['title'] }}</a>
+        {% if n['secret'] %}<span class="tag">비공개</span>{% endif %}
+      </li>
+    {% endfor %}
+  </ul>
+{% endblock %}

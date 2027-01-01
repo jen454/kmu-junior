@@ -1,0 +1,17 @@
+{% extends "base.html" %}
+{% block content %}
+  <div class="card narrow">
+    <h1>로그인</h1>
+    {% if error %}<p class="err">{{ error }}</p>{% endif %}
+    <form method="post">
+      <input name="username" placeholder="아이디" autofocus>
+      <input name="password" type="password" placeholder="비밀번호">
+      <button type="submit">로그인</button>
+    </form>
+    {% if query %}
+      {# [VULN-8] 실행된 쿼리를 노출 — SQLi 실습을 쉽게 하기 위한 '힌트'.
+         실제 서비스에서는 절대 노출하면 안 된다. 4차시에서 제거. #}
+      <pre class="hint">실행된 쿼리:\n{{ query }}</pre>
+    {% endif %}
+  </div>
+{% endblock %}
